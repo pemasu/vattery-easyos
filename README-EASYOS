@@ -1,0 +1,106 @@
+vattery - EasyOS edition
+==============================
+
+Credits
+-------
+vattery was written by Jezra J Lickter, (c) 2011
+(http://www.jezra.net/projects/vattery). See AUTHORS, README and COPYING.
+
+EasyOS modifications (2026) by Petri Makinen. As required by
+GPL v3 section 5(a), the changes are listed in ChangeLog, which serves as
+the prominent notice that this is a modified version. The modifications are
+released under the same licence as the original: GNU GPL v3 or later
+(see COPYING). The original author's copyright and credits in AUTHORS
+remain untouched.
+
+A battery monitor for the JWM tray in Barry Kauler's EasyOS (tested to build
+against GTK 2.24; EasyOS 7 "Excalibur" uses X11 and the JWM tray, which
+vattery needs). Mouse over the icon to see the percentage, right-click it for
+Preferences, About and Quit.
+
+Install
+-------
+1. Compiling needs gcc. On EasyOS 7, click the "devx" container icon on the
+   desktop (or load the devx SFS), then in a terminal:
+
+     tar xzf vattery-0.7.5-easyos.tar.gz
+     cd vattery-0.7.5-easyos
+     ./build-vala.sh
+
+     If it says GTK2 development files are missing: apt install libgtk2.0-dev
+
+2. On the main desktop, from the same folder:
+
+     ./build-vala.sh
+      unstripped vattery binary will created. 
+
+   (If you built inside the devx container, copy the folder to /files first
+   so the main desktop can see it.)
+
+   vattery can be launced by placing it to the /root/Startup.
+   Launching creates /root/.config/vattery/config file.
+   JWM tray > Right click battery icon > Preferences and changing values
+   recreates config file.
+   You can also place Startup-vattery to the /root/Startup and vattery binary
+   to the /usr/bin or /usr/local/bin. 
+   Vattery-alert can be sameway also. It contains prescripted alerts.
+   Startup-vattery and vattery-alert scripts are inside easyos folder.
+
+Files in this package
+---------------------
+  AUTHORS, COPYING,          original  author, licence (unchanged)
+  ChangeLog                  version history, original and EasyOS
+  README-EASYOS              this file
+  build-vala.sh              builds, installs and uninstalls vattery
+  compiled-C-files/*.c       the C code that build-vala.sh compiles. Build-vala.sh creates the folder.
+  vala/*.vala, config.vapi   the original Vala source, with the EasyOS changes
+  easyos/                    Startup-vattery tray start-up script, menu entry, vattery-alert alert helper
+
+The old autotools build files (configure, Makefiles...) and the unused
+translation files were removed; build-vala.sh replaces them.
+
+What changed from 0.7.5
+-----------------------
+* Finds batteries by their "type" in /sys/class/power_supply, not only BAT*
+  names, and ignores mouse/keyboard batteries.
+* /sys remains the primary source. If its status is Unknown, missing or not
+  recognised, vattery checks "charging state" in the matching battery's
+ /proc/acpi/battery/<name>/state. Known /sys states are not overridden. 
+* Reads energy_*, charge_* or capacity files, so newer laptops work.
+* "Full", "Not charging" and "Unknown" while plugged in now show the charged
+  colour instead of the draining colour.
+* Low-battery alerts use vattery-alert, which picks yad, gxmessage,Xdialog,
+  notify-send or xmessage - whichever EasyOS has. You can still type your own
+  command in Preferences.
+* Shows 0% correctly instead of "no batteries found"; no crash when a battery
+  reports a capacity of 0.
+* Added Quit to the tray menu.
+* Settings are kept in /root/.config/vattery/config as before.
+* The tray icon could show an empty white battery with no blue/green/red bar
+  when the system language uses a decimal comma (Finnish, German, Swedish...).
+  The bar's size was written as "57,0", which the SVG reader rejects. vattery
+  now writes whole numbers, so the bar shows in every language. Text mode's
+ "%" sign is fixed too.
+* Commands now run through the shell (/bin/sh -c), so things like
+  "echo mem > /sys/power/state" (suspend), pipes and && work.
+* After you press OK in Preferences, vattery checks the new alert levels
+  straight away instead of waiting for the battery level to change.
+* Every command vattery runs is printed, e.g. "vattery: running: ...".
+  Start vattery from a terminal to see them.
+* Hovering over the tray icon now shows the remaining time, e.g.
+  63 % - 6 hours 5 mins remaining time     (on battery)
+  80 % - 30 mins until full                (charging)
+  100 % - fully charged
+* It is worked out from the battery's power draw (power_now or current_now in
+  /sys/class/power_supply), smoothed so it doesn't jump around. Just after
+  plugging in or unplugging, give it a few seconds to settle. If the battery
+  doesn't report its power draw, only the percentage is shown.
+* The tray text is also printed in the terminal ("vattery: tray: ...")
+  whenever it changes.
+* Conservation Mode (v6)
+  Preferences has a Conservation Mode section. If your laptop's driver
+  supports it, it shows whether it is ON or OFF and has Turn on / Turn off
+  buttons, which take effect immediately (no need to press OK). The setting
+  is kept by the laptop itself, not in vattery's config file.
+* Appearance of the battery tray icon stylished. Original creation by Burunduk. 
+* Lightning bolt added enabled/disabled added to the Preferences (v8)

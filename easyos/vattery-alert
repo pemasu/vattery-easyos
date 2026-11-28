@@ -1,0 +1,37 @@
+#!/bin/sh
+# vattery-alert: play error sound 3 times, then show a low-battery message.
+# Usage: vattery-alert "message" [seconds]
+MSG="${1:-Battery is low !}"
+TIMEOUT="${2:-5}"
+MS=$((TIMEOUT * 1000))
+SOUND=/usr/share/audio/error.wav
+
+play_alert() {
+  if command -v aplay >/dev/null 2>&1; then
+    PLAYER="aplay -q"
+  elif command -v paplay >/dev/null 2>&1; then
+    PLAYER="paplay"
+  else
+    return
+  fi
+  for i in 1 2 3; do
+    $PLAYER "$SOUND" >/dev/null 2>&1
+  done
+}
+
+play_alert &
+
+if command -v yad >/dev/null 2>&1; then
+  exec yad --center --title="vattery" --image=dialog-warning --text="$MSG" \
+    --button=OK --timeout="$TIMEOUT" --timeout-indicator=bottom
+elif command -v gxmessage >/dev/null 2>&1; then
+  exec gxmessage -center -timeout "$TIMEOUT" -title "vattery" "$MSG"
+elif command -v Xdialog >/dev/null 2>&1; then
+  exec Xdialog --timeout "$TIMEOUT" --title "vattery" --msgbox "$MSG" 0 0
+elif command -v notify-send >/dev/null 2>&1; then
+  exec notify-send -t "$MS" "vattery" "$MSG"
+elif command -v xmessage >/dev/null 2>&1; then
+  exec xmessage -center -timeout "$TIMEOUT" "$MSG"
+else
+  echo "vattery: $MSG" >&2
+fi
