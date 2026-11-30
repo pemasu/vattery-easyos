@@ -27,6 +27,8 @@ public struct BatteryData {
 	public string state;
 	/* EasyOS patch: estimated seconds until empty (draining) or full (charging), -1 if unknown */
 	public int seconds_left;
+	/* how fast the battery is draining or charging, in watts, -1 if unknown */
+	public double watts;
 }
 const string DIR_PROC = "/proc/acpi/battery";
 const string DIR_SYS = "/sys/class/power_supply";
@@ -42,6 +44,9 @@ public class Battery {
 	 * so it is smoothed before the remaining time is worked out. */
 	double smooth_rate = 0;
 	string rate_state = "";
+	/* charge / discharge rate in watts, lightly smoothed, -1 if unknown */
+	double watts = -1;
+	string watts_state = "";
 	public BatteryDataType data_type;
 	
 	
@@ -86,6 +91,7 @@ public class Battery {
 		ret.percent = (int)this.bat_percent;
 		ret.state = this.ac_state;
 		ret.seconds_left = this.seconds_left;
+		ret.watts = this.watts;
 		return ret;	
 	}
 	
@@ -114,6 +120,8 @@ public class Battery {
 		int bats_current=0;
 		int bats_total=0;
 		int bats_percent;
+		double sum_watts = 0;
+		bool watts_found = false;
 		string state_file;
 		string info_file;
 		bool battery_data_found=false;
@@ -122,7 +130,9 @@ public class Battery {
 		bool tloop = true;
 		try {
 			//stdout.printf("reading %s\n", DIR_PROC);
-			GLib.Dir dir = GLib.Dir.open(DIR_PROC,0);
+			//VATTERY_PROC_BATTERY_DIR may point elsewhere (for testing)
+			string proc_root = Environment.get_variable("VATTERY_PROC_BATTERY_DIR") ?? DIR_PROC;
+			GLib.Dir dir = GLib.Dir.open(proc_root,0);
 			dir.rewind();
 			while (tloop) {
 				var name = dir.read_name();
@@ -130,7 +140,7 @@ public class Battery {
 					tloop=false;
 				}else{
 					//something was found
-					var check_path = "%s/%s".printf(DIR_PROC,name);
+					var check_path = "%s/%s".printf(proc_root,name);
 					//is this a directory?
 					if(FileUtils.test(check_path,GLib.FileTest.IS_DIR) ) {
 						//this is a directory, pretend it is a battery
@@ -159,6 +169,12 @@ public class Battery {
 										bats_current+= int.parse(bat_curr);
 										//add this batteries current total to the overall total
 										bats_total+=int.parse(bat_total);
+										//charge / discharge rate of this battery
+										double w = proc_watts_for(name);
+										if (w >= 0) {
+											sum_watts += w;
+											watts_found = true;
+										}
 									}
 								}
 							}catch( GLib.FileError error){
@@ -178,6 +194,7 @@ public class Battery {
 			this.bat_percent = bats_percent;
 			this.ac_state = ac_state;
 			this.seconds_left = -1;
+			update_watts(watts_found, sum_watts);
 		
 		}else{
 			this.bat_percent = 0;
@@ -225,6 +242,78 @@ public class Battery {
 		return "";
 	}
 
+	/* Rate in watts from the old /proc/acpi/battery/<name>/state file (Fossa
+	 * Puppy and other old kernels). The file has lines such as
+	 *   present rate:            12345 mW      (or mA on some batteries)
+	 *   present voltage:         11800 mV
+	 * A rate in mA is multiplied by the voltage. Returns -1 if unknown. */
+	private static double proc_watts_for(string name) {
+		string root = Environment.get_variable("VATTERY_PROC_BATTERY_DIR") ?? DIR_PROC;
+		var contents = read_trimmed(Path.build_filename(root, name, "state"));
+		int64 rate = -1;
+		int64 millivolts = -1;
+		bool milliamps = false;
+		foreach (string line in contents.split("\n")) {
+			int colon = line.index_of(":");
+			if (colon < 0) {
+				continue;
+			}
+			var key = line.substring(0, colon).strip().down();
+			var val = line.substring(colon + 1).strip().down();
+			if (val == "" || !val.get_char(0).isdigit()) {
+				continue;	//e.g. "unknown"
+			}
+			if (key == "present rate") {
+				rate = int64.parse(val);
+				milliamps = val.has_suffix("ma");
+			} else if (key == "present voltage") {
+				millivolts = int64.parse(val);
+			}
+		}
+		if (rate < 0) {
+			return -1;
+		}
+		if (!milliamps) {
+			return (double) rate / 1000.0;
+		}
+		if (millivolts <= 0) {
+			return -1;
+		}
+		return (double) rate * (double) millivolts / 1000000.0;
+	}
+
+	/* Rate in watts from /sys/class/power_supply/<battery>: power_now (uW),
+	 * or voltage_now (uV) x current_now (uA) when there is no power_now.
+	 * Returns -1 if this battery does not tell. */
+	private static double sys_watts_for(string path) {
+		var p = read_trimmed(Path.build_filename(path, "power_now"));
+		if (p != "") {
+			int64 uw = int64.parse(p);
+			return (double) (uw < 0 ? -uw : uw) / 1000000.0;
+		}
+		var v = read_trimmed(Path.build_filename(path, "voltage_now"));
+		var c = read_trimmed(Path.build_filename(path, "current_now"));
+		if (v != "" && c != "") {
+			int64 ua = int64.parse(c);
+			return (double) int64.parse(v) * (double) (ua < 0 ? -ua : ua) / 1000000000000.0;
+		}
+		return -1;
+	}
+
+	/* Keep the rate only while the battery is really draining or charging.
+	 * The reading jumps about, so it is smoothed a little. */
+	private void update_watts(bool found, double w) {
+		bool moving = this.ac_state == "discharging" || this.ac_state == "charging";
+		if (!found || !moving || w < 0) {
+			this.watts = -1;
+		} else if (this.watts_state != this.ac_state || this.watts < 0) {
+			this.watts = w;
+		} else {
+			this.watts = this.watts * 0.7 + w * 0.3;
+		}
+		this.watts_state = this.ac_state;
+	}
+
 	/* EasyOS patch: read /sys/class/power_supply the way modern kernels expose it.
 	 * - any supply with type "Battery" counts (not only BAT*), except peripheral
 	 *   batteries such as wireless mice (scope "Device")
@@ -244,6 +333,8 @@ public class Battery {
 		int64 sum_rate = 0;
 		bool rate_ok = true;
 		string units = "";
+		double sum_watts = 0;
+		bool watts_found = false;
 
 		try {
 			GLib.Dir dir = GLib.Dir.open(root, 0);
@@ -301,6 +392,15 @@ public class Battery {
 				}
 				pct_sum += pct.clamp(0, 100);
 				count++;
+				//charge / discharge rate in watts: /sys first, old /proc as fallback
+				double w = sys_watts_for(path);
+				if (w < 0) {
+					w = proc_watts_for(name);
+				}
+				if (w >= 0) {
+					sum_watts += w;
+					watts_found = true;
+				}
 				var status = usable_state(read_trimmed(Path.build_filename(path, "status")));
 				if (status == "") {
 					status = proc_state_for(name);
@@ -334,6 +434,7 @@ public class Battery {
 			this.ac_state = "discharging";
 		}
 		update_time_left(all_units && rate_ok, sum_now, sum_full, sum_rate);
+		update_watts(watts_found, sum_watts);
 		return true;
 	}
 

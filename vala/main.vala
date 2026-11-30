@@ -26,6 +26,7 @@ public class main_controller {
 	string app_version;
 	int bat_percent;
 	int seconds_left = -1;
+	double watts = -1;
 	string ac_state;
 	string color_draining;
 	string color_charging;
@@ -375,8 +376,22 @@ public class main_controller {
 		}
 	}
 	
-	/* EasyOS patch: e.g. "63 % - 6 hours 5 mins remaining time" */
+	/* Two lines: the percent and time, then the rate in watts, e.g.
+	 *   63 % - 6 hours 5 mins remaining time
+	 *   Discharging rate: 8.4 W
+	 * The second line is left out when the rate is not known. */
 	private string tooltip_string() {
+		string text = tooltip_first_line();
+		if (this.watts >= 0 && this.ac_state == "discharging") {
+			text += "\nDischarging rate: %.1f W".printf(this.watts);
+		} else if (this.watts >= 0 && this.ac_state == "charging") {
+			text += "\nCharging rate: %.1f W".printf(this.watts);
+		}
+		return text;
+	}
+
+	/* EasyOS patch: e.g. "63 % - 6 hours 5 mins remaining time" */
+	private string tooltip_first_line() {
 		string text = "%i %%".printf(this.bat_percent);
 		if (this.ac_state == "charged") {
 			return text + " - fully charged";
@@ -410,7 +425,7 @@ public class main_controller {
 		}
 		this.last_tooltip = str;
 		this.si.set_tooltip_text(str);
-		stdout.printf("vattery: tray: %s\n", str);
+		stdout.printf("vattery: tray: %s\n", str.replace("\n", " | "));
 		stdout.flush();
 	}
 	
@@ -439,8 +454,9 @@ public class main_controller {
 			
 		if ( ac_state!="NONE" ) {
 			//the remaining time changes even when the percent does not
-			bool time_changed = data.seconds_left != this.seconds_left;
+			bool time_changed = data.seconds_left != this.seconds_left || data.watts != this.watts;
 			this.seconds_left = data.seconds_left;
+			this.watts = data.watts;
 			if (time_changed && bat_percent==this.bat_percent && ac_state==this.ac_state) {
 				this.set_tooltip_text( tooltip_string() );
 			}
