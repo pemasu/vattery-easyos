@@ -8,19 +8,25 @@ All modifications are released under the same licence: GNU GPL v3 or later
 * New circular tray icon ("Circle with numbers"): a ring shows the
   charge, with the battery percentage as numbers in the middle.
   Choose it in Preferences > Icon, or keep the Battery icon.
-* Preferences options are now dynamic, shown as usable only when
-  they are relevant: Empty ring and Numbers only apply to the
-  circle icon, so they are inactive (greyed out) while Battery is
-  selected; Lightning only applies to the Battery icon, so its
-  choice is inactive while Circle with numbers is selected. The
-  Lightning on/off choice is now a single "Lightning:" row under
-  Icon, with Enabled / Disabled buttons, and the Lightning colour
-  is only usable while Lightning is enabled.
+* Preferences options are now dynamic, shown only when they are
+  relevant: Empty ring and Numbers only apply to the circle icon,
+  so their rows are hidden while Battery is selected and appear
+  when Circle with numbers is selected; Lightning only applies to
+  the Battery icon, so its choice is inactive while Circle with
+  numbers is selected. The Lightning on/off choice is now a single
+  "Lightning:" row under Icon, with Enabled / Disabled buttons,
+  and the Lightning colour row is shown only while Battery is
+  selected and Lightning is enabled.
 * Conservation Mode is dynamic: its section appears in Preferences
   only when a supporting platform driver is detected on this
   computer (Lenovo IdeaPad, generic charge_control_end_threshold,
   Huawei, LG Gram, Samsung, Sony VAIO, Acer); on other computers
   the section is not shown.
+* Alert scripts split in two: vattery-warning shows "Battery is
+  low", and vattery-critical shows "Battery is Critical low.",
+  "Suspending in 15 seconds" with a timeout bar, then suspends
+  (sync && echo mem > /sys/power/state). The old vattery-alert
+  script is removed.
 * Version bumped to 0.8.0-easyos (build-vala.sh).
 
 0.7.9-easyos v9
