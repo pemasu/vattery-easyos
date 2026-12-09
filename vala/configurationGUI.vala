@@ -24,25 +24,37 @@ public class Preferences : Gtk.Window {
 	//define some signals
 	public signal void emit_preferences(Color charge, Color charged,
 	Color drain, Color border,Color background,
-	string wp,string wc,string cp,string cc, bool text_mode);
+	string wp,string wc,string cp,string cc);
 	
 	public signal void gui_destroyed();
 	/* EasyOS edition: lightning bolt colour and on/off */
 	public signal void emit_lightning(Color lightning, bool enabled);
+	/* EasyOS edition: numbers and empty-ring colours, and the icon style */
+	public signal void emit_icon_style(Color text, Color ring_empty, bool circle);
 	
 	private ColorButton borderButton;
 	private ColorButton chargingButton;
 	private ColorButton chargedButton;
 	private ColorButton drainingButton;
 	private ColorButton backgroundButton;
+	private ColorButton ringEmptyButton;
+	private Label ringEmptyLabel;
+	private Alignment ringEmptyAlign;
 	private ColorButton lightningButton;
-	private ToggleButton lightningToggle;
-	//private ColorButton textButton;
+	private Label lightningLabel;
+	private Alignment lightningAlign;
+	private Label lightningChoiceLabel;
+	private RadioButton lightningEnabledRadio;
+	private RadioButton lightningDisabledRadio;
+	private ColorButton textButton;
+	private Label textLabel;
+	private Alignment textAlign;
 	private SpinButton warningPercent;
 	private SpinButton criticalPercent;
 	private Entry warningCommand;
 	private Entry criticalCommand;
-	private CheckButton text_modeButton;
+	private RadioButton iconBatteryRadio;
+	private RadioButton iconCircleRadio;
 	
 	construct {
 		type = Gtk.WindowType.TOPLEVEL;
@@ -60,15 +72,35 @@ public class Preferences : Gtk.Window {
 		set_title(_("Preferences"));
 		set_deletable(false);
 		
-		text_modeButton = new CheckButton.with_label(_("Text Mode"));
-		
 		VBox topVbox = new VBox(false,5);
-		//add the button to the CheckButton
-		topVbox.add(text_modeButton);
 		topVbox.set_border_width(3);
+		/* EasyOS edition: choose the tray icon. Battery is the default;
+		 * Circle shows a ring with the charge numbers inside. */
+		Frame iconFrame = new Frame(_("Icon"));
+		HBox iconBox = new HBox(false,10);
+		iconBox.set_border_width(3);
+		iconFrame.add(iconBox);
+		iconBatteryRadio = new RadioButton.with_label(null, _("Battery"));
+		iconCircleRadio = new RadioButton.with_label_from_widget(iconBatteryRadio, _("Circle with numbers"));
+		iconBox.pack_start(iconBatteryRadio,false,false,0);
+		iconBox.pack_start(iconCircleRadio,false,false,0);
+		topVbox.add(iconFrame);
+		/* EasyOS edition: lightning bolt only applies to the Battery
+		 * icon, so its on/off choice lives here, under Icon, as one
+		 * row: "Lightning:" followed by Enabled / Disabled. */
+		HBox lightningBox = new HBox(false,10);
+		lightningBox.set_border_width(3);
+		lightningChoiceLabel = new Label(_("Lightning:"));
+		lightningChoiceLabel.set_alignment(0,(float)0.5);
+		lightningBox.pack_start(lightningChoiceLabel,false,false,0);
+		lightningEnabledRadio = new RadioButton.with_label(null, _("Enabled"));
+		lightningDisabledRadio = new RadioButton.with_label_from_widget(lightningEnabledRadio, _("Disabled"));
+		lightningBox.pack_start(lightningEnabledRadio,false,false,0);
+		lightningBox.pack_start(lightningDisabledRadio,false,false,0);
+		topVbox.add(lightningBox);
 		//add the topVbox to the window
 		add(topVbox);
-		Table table = new Table(6,3,false);
+		Table table = new Table(8,3,false);
 		table.set_border_width(3);
 		table.set_col_spacings(3);
 		table.set_row_spacings(3);
@@ -80,7 +112,8 @@ public class Preferences : Gtk.Window {
 		chargedButton = new ColorButton();
 		drainingButton = new ColorButton();
 		backgroundButton = new ColorButton();
-		//textButton = new ColorButton();
+		ringEmptyButton = new ColorButton();
+		textButton = new ColorButton();
 		Alignment align;
 
 		Label chargingLabel = new Label(_("Charging:"));
@@ -143,41 +176,67 @@ public class Preferences : Gtk.Window {
 		table_t+=1;
 		table_b+=1;
 
-		/* EasyOS edition: lightning bolt colour, with an Enabled/Disabled
-		 * toggle on the right side of the colour button. */
+		/* EasyOS edition: discharged part of the circular charge ring.
+		 * White by default, so it stays distinct from a grey JWM tray. */
+		ringEmptyLabel = new Label(_("Empty ring:"));
+		ringEmptyLabel.set_alignment(0,(float)0.5);
+		table.attach(ringEmptyLabel,table_l,table_r,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+		ringEmptyAlign = new Alignment(0,0,0,0);
+		ringEmptyAlign.add(ringEmptyButton);
+		table.attach(ringEmptyAlign,table_l+1,table_r+1,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+		ringEmptyButton.color_set.connect(() => { send_icon_style(); });
+
+		//increment the top and bottom
+		table_t+=1;
+		table_b+=1;
+
+		/* EasyOS edition: lightning bolt colour. Its on/off choice is
+		 * now the Lightning radio buttons under Icon, above. */
 		lightningButton = new ColorButton();
 		Color yellow;
 		Gdk.Color.parse("#ffff00", out yellow);
 		lightningButton.set_color(yellow);
-		lightningToggle = new ToggleButton.with_label(_("Disabled"));
-		lightningToggle.toggled.connect(() => {
-			lightningToggle.set_label(lightningToggle.get_active() ? _("Enabled") : _("Disabled"));
-			lightningButton.set_sensitive(lightningToggle.get_active());
-			/* apply at once, like the Conservation Mode buttons */
-			Color l;
-			lightningButton.get_color(out l);
-			emit_lightning(l, lightningToggle.get_active());
-		});
 		lightningButton.set_sensitive(false);
 		lightningButton.color_set.connect(() => {
 			Color l;
 			lightningButton.get_color(out l);
-			emit_lightning(l, lightningToggle.get_active());
+			emit_lightning(l, lightningEnabledRadio.get_active());
 		});
-		Label lightningLabel = new Label(_("Lightning:"));
+		lightningLabel = new Label(_("Lightning:"));
 		lightningLabel.set_alignment(0,(float)0.5);
 		table.attach(lightningLabel,table_l,table_r,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
-		align = new Alignment(0,0,0,0);
-		align.add(lightningButton);
-		table.attach(align,table_l+1,table_r+1,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
-		align = new Alignment(0,(float)0.5,0,0);
-		align.add(lightningToggle);
-		table.attach(align,table_l+2,table_r+2,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+		lightningAlign = new Alignment(0,0,0,0);
+		lightningAlign.add(lightningButton);
+		table.attach(lightningAlign,table_l+1,table_r+1,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+
+		//increment the top and bottom
+		table_t+=1;
+		table_b+=1;
+
+		/* EasyOS edition: colour of the numbers in the circle icon */
+		textLabel = new Label(_("Numbers:"));
+		textLabel.set_alignment(0,(float)0.5);
+		table.attach(textLabel,table_l,table_r,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+		textAlign = new Alignment(0,0,0,0);
+		textAlign.add(textButton);
+		table.attach(textAlign,table_l+1,table_r+1,table_t,table_b,AttachOptions.FILL,AttachOptions.FILL,0,0);
+		/* icon style and numbers colour apply at once, like the lightning.
+		 * Empty ring and Numbers only apply to the circle icon, so their
+		 * rows are hidden while Battery is selected. */
+		iconCircleRadio.toggled.connect(() => { update_circle_options(); update_lightning_options(); send_icon_style(); });
+		iconBatteryRadio.toggled.connect(() => { update_circle_options(); update_lightning_options(); });
+		lightningEnabledRadio.toggled.connect(() => { update_lightning_options(); send_lightning(); });
+		lightningDisabledRadio.toggled.connect(() => { update_lightning_options(); send_lightning(); });
+		update_circle_options();
+		update_lightning_options();
+		textButton.color_set.connect(() => { send_icon_style(); });
 
 		//add the colors frame to the topVbox
 		topVbox.add(colorsFrame);
-		/* conservation mode (EasyOS edition) */
-		topVbox.add(make_conservation_frame());
+		/* conservation mode (EasyOS edition): the section is shown only
+		 * when a supported driver is found on this computer */
+		Frame? consFrame = make_conservation_frame();
+		if (consFrame != null) topVbox.add(consFrame);
 		/* make stuff for warning */
 		Frame warningFrame = new Frame(_("Warning"));
 		//add the frame to the window
@@ -238,22 +297,23 @@ public class Preferences : Gtk.Window {
 		//set the frames border width
 		set_border_width(5);
 		show_all();
+		/* show_all() re-shows the hidden rows, so re-apply the
+		 * Battery/Circle state after it. */
+		update_circle_options();
+		update_lightning_options();
 		destroy.connect( destruct );
 	}
-	private Frame make_conservation_frame() {
+	private Frame? make_conservation_frame() {
+		var cons = new Conservation();
+		if (!cons.detect()) return null;
 		Frame frame = new Frame(_("Conservation Mode"));
 		VBox box = new VBox(false,3);
 		box.set_border_width(3);
 		frame.add(box);
-		var cons = new Conservation();
 		Label info = new Label("");
 		info.set_alignment(0,(float)0.5);
 		info.set_line_wrap(true);
 		box.add(info);
-		if (!cons.detect()) {
-			info.set_text(_("Not supported on this computer"));
-			return frame;
-		}
 		HBox row = new HBox(false,3);
 		box.add(row);
 		Button onButton = new Button.with_label(_("Turn on"));
@@ -292,7 +352,6 @@ public class Preferences : Gtk.Window {
 		drainingButton.get_color(out draining);
 		borderButton.get_color(out border);
 		backgroundButton.get_color(out background);
-		//textButton.get_color(out text);
 		
 		//get the percents and commands
 		string wp = warningPercent.get_value().to_string();
@@ -300,14 +359,13 @@ public class Preferences : Gtk.Window {
 		string cp = criticalPercent.get_value().to_string();
 		string cc = criticalCommand.get_text();
 		
-		//what is the textmode value?
-		bool text_mode = text_modeButton.get_active();
+		send_icon_style();
 		Color lightning;
 		lightningButton.get_color(out lightning);
-		emit_lightning(lightning, lightningToggle.get_active());
+		emit_lightning(lightning, lightningEnabledRadio.get_active());
 		//emit the signal
 		emit_preferences(charging,charged,draining,border,background,
-			wp,wc,cp,cc,text_mode);
+			wp,wc,cp,cc);
 		//now destroy the interface
 		destroy();
 	}
@@ -332,8 +390,6 @@ public class Preferences : Gtk.Window {
 		borderButton.set_color(color);
 		Gdk.Color.parse(background,out color);
 		backgroundButton.set_color(color);
-		//Gdk.Color.parse(text,out color);
-		//textButton.set_color(color);
 	}
 	public void set_warnings(string wp,string wc,string cp,string cc) {
 		warningPercent.set_value( int.parse(wp) );
@@ -346,17 +402,68 @@ public class Preferences : Gtk.Window {
 		Color color;
 		if (Gdk.Color.parse(lightning, out color))
 			lightningButton.set_color(color);
-		lightningToggle.set_active(enabled);
-		lightningButton.set_sensitive(enabled);
-		lightningToggle.set_label(enabled ? _("Enabled") : _("Disabled"));
+		if (enabled) lightningEnabledRadio.set_active(true);
+		else lightningDisabledRadio.set_active(true);
+		update_lightning_options();
 	}
-	public void set_text_mode(bool mode) {
-		text_modeButton.set_active(mode);
+	private void send_lightning() {
+		/* apply at once, like the Conservation Mode buttons */
+		Color l;
+		lightningButton.get_color(out l);
+		emit_lightning(l, lightningEnabledRadio.get_active());
+	}
+	private void update_lightning_options() {
+		/* Lightning only applies to the Battery icon, so the whole
+		 * Lightning choice is greyed out while Circle is selected.
+		 * Its colour row appears only when Lightning is enabled.
+		 * Note: show_all() re-shows hidden widgets, so this must
+		 * be called again after every show_all() (see below). */
+		bool battery = iconBatteryRadio.get_active();
+		bool enabled = lightningEnabledRadio.get_active();
+		lightningChoiceLabel.set_sensitive(battery);
+		lightningEnabledRadio.set_sensitive(battery);
+		lightningDisabledRadio.set_sensitive(battery);
+		lightningLabel.set_visible(battery && enabled);
+		lightningAlign.set_visible(battery && enabled);
+		/* Let the window shrink/grow with the visible rows. */
+		queue_resize();
+	}
+	private void update_circle_options() {
+		/* Empty ring and Numbers only apply to the circle icon.
+		 * Hide their rows entirely while Battery is selected.
+		 * Note: show_all() re-shows hidden widgets, so this must
+		 * be called again after every show_all() (see below). */
+		bool circle = iconCircleRadio.get_active();
+		ringEmptyLabel.set_visible(circle);
+		ringEmptyAlign.set_visible(circle);
+		textLabel.set_visible(circle);
+		textAlign.set_visible(circle);
+		/* Let the window shrink/grow with the visible rows. */
+		queue_resize();
+	}
+	private void send_icon_style() {
+		Color text, ring_empty;
+		textButton.get_color(out text);
+		ringEmptyButton.get_color(out ring_empty);
+		emit_icon_style(text, ring_empty, iconCircleRadio.get_active());
+	}
+	public void set_icon_style(string text, string ring_empty, bool circle) {
+		Color color;
+		if (Gdk.Color.parse(text, out color))
+			textButton.set_color(color);
+		if (Gdk.Color.parse(ring_empty, out color))
+			ringEmptyButton.set_color(color);
+		if (circle) iconCircleRadio.set_active(true);
+		else iconBatteryRadio.set_active(true);
+		update_circle_options();
+		update_lightning_options();
 	}
 	
 	public void display()
 	{
 		show_all();
+		update_circle_options();
+		update_lightning_options();
 	}
 }
 

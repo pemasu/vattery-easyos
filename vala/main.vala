@@ -32,6 +32,7 @@ public class main_controller {
 	string color_charging;
 	string color_charged;
 	string color_background;
+	string color_ring_empty;
 	string color_border;
 	string color_text;
 	string color_lightning;
@@ -40,7 +41,7 @@ public class main_controller {
 	string percent_critical;
 	string command_warning;
 	string command_critical;
-	bool text_mode;
+	bool icon_circle;
 	bool displaying_preferences;
 	bool triggered_warning;
 	bool triggered_critical;
@@ -60,13 +61,14 @@ public class main_controller {
 		this.color_charging = "#0000ff";
 		this.color_draining = "#ff0000";
 		this.color_background = "#ffffff";
+		this.color_ring_empty = "#ffffff";
 		this.color_charged="#00ff00";
 		this.color_border="#000000";
 		this.color_text="#000000";
 		this.color_lightning="#ffff00";
 		this.lightning_enabled=false;
-		//is there text mode?
-		this.text_mode=false;
+		//icon style: false = battery (default), true = circle with numbers
+		this.icon_circle=false;
 		//set default percents and commands
 		percent_warning = "15";
 		percent_critical = "5";
@@ -106,6 +108,14 @@ public class main_controller {
 			this.config.set_key_value("colors","background",this.color_background);
 			color_changed=true;
 		}
+		/* Empty part of the circular charge ring; white contrasts with a grey tray. */
+		var color_ring_empty = this.config.get_value("colors","ring_empty");
+		if (color_ring_empty!=null) {
+			this.color_ring_empty = color_ring_empty;
+		} else {
+			this.config.set_key_value("colors","ring_empty",this.color_ring_empty);
+			color_changed=true;
+		}
 		var color_border = this.config.get_value("colors","border");
 		if(color_border!=null) {
 			this.color_border = color_border;
@@ -135,11 +145,14 @@ public class main_controller {
 			this.config.set_key_value("mode","lightning","false");
 			color_changed=true;
 		}
-		text_mode = this.config.get_boolean_value("mode","text");
-		if (text_mode) {
-		//do nothing
+		/* Icon style: "battery" (default) or "circle" (ring with numbers).
+		 * The old text mode is gone; the circle icon shows the numbers. */
+		var icon_style = this.config.get_value("mode","icon");
+		if (icon_style!=null) {
+			this.icon_circle = (icon_style == "circle");
 		} else {
-			this.config.set_key_value("mode","text","false");
+			this.config.set_key_value("mode","icon","battery");
+			color_changed=true;
 		}
 		var warn_percent = this.config.get_value("percents","warning");
 		if (warn_percent!=null) {
@@ -215,8 +228,18 @@ public class main_controller {
 			//update the warnings of the preferences
 			preferences.set_warnings(this.percent_warning,this.command_warning,
 				this.percent_critical,this.command_critical);
-			//the txt mode thing
-			preferences.set_text_mode(this.text_mode);
+			//icon style and the colour of the numbers
+			preferences.set_icon_style(this.color_text, this.color_ring_empty, this.icon_circle);
+			preferences.emit_icon_style.connect((t, empty, circle) => {
+				this.color_text = hex_color(t);
+				this.config.set_key_value("colors","text",this.color_text);
+				this.color_ring_empty = hex_color(empty);
+				this.config.set_key_value("colors","ring_empty",this.color_ring_empty);
+				this.icon_circle = circle;
+				this.config.set_key_value("mode","icon",circle ? "circle" : "battery");
+				try { this.config.save_config(); } catch(ConfigError err) { stderr.printf(err.message); }
+				this.update_status_icon();
+			});
 			preferences.set_lightning(this.color_lightning, this.lightning_enabled);
 			preferences.emit_lightning.connect((l, on) => {
 				this.color_lightning = hex_color(l);
@@ -229,9 +252,9 @@ public class main_controller {
 			//connect the preferences signals
 			preferences.gui_destroyed.connect( preferences_destroyed );
 			preferences.emit_preferences.connect(
-			(charge,charged, drain,	border, background, wp, wc, cp, cc,m)=>{ 
+			(charge,charged, drain,	border, background, wp, wc, cp, cc)=>{ 
 				update_and_save_preferences(	charge,charged, drain,	border, 
-				background, wp, wc, cp, cc, m);
+				background, wp, wc, cp, cc);
 			} );
 			//set the icon of the preferences window based on the pixbuf of the statusicon
 			var pb = this.si.get_pixbuf();
@@ -243,7 +266,7 @@ public class main_controller {
 	}
 	private void update_and_save_preferences( Color charging,
 	Color charged, Color draining, Color border, Color background, 
-	string pw, string cw, string pc, string cc, bool mode)
+	string pw, string cw, string pc, string cc)
 	{
 		//start with the colors
 		this.color_charging = hex_color(charging);
@@ -256,8 +279,6 @@ public class main_controller {
 		this.config.set_key_value("colors","border",this.color_border);
 		this.color_background = hex_color(background);
 		this.config.set_key_value("colors","background",this.color_background);
-		/*this.color_text = hex_color(text);
-		this.config.set_key_value("colors","text",this.color_text); */
 		//do the commands and percents
 		this.percent_warning = pw;
 		this.config.set_key_value("percents","warning",this.percent_warning);
@@ -268,9 +289,6 @@ public class main_controller {
 		this.config.set_key_value("percents","critical",this.percent_critical);
 		this.command_critical = cc;
 		this.config.set_key_value("commands","critical",this.command_critical);
-		//handle the mode
-		this.text_mode = mode;
-		this.config.set_key_value("mode","text",mode.to_string() );
 		//write the config
 		try {
 			this.config.save_config();
@@ -331,9 +349,26 @@ public class main_controller {
 
 		svg_str= "<?xml version=\"1.0\" standalone=\"no\"?><!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n";
 		svg_str+="<svg width=\"100px\" height=\"100px\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"xMidYMid meet\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n";
-		if (this.text_mode) {
-			//add text 
-			svg_str+=" <text style=\"text-align:center;\" x=\"0\" y=\"65\" fill=\"%s\" font-size = \"40\">%d%%</text>".printf(frect_color,this.bat_percent);
+		if (this.icon_circle) {
+			/* Circle icon: a ring around the edge shows the charge, the
+			 * numbers sit in the middle. It fills the whole 100x100 icon so
+			 * the numbers are as large as the tray allows. Only whole
+			 * numbers are printed, so a decimal-comma locale cannot break it. */
+			int cp = this.bat_percent.clamp(0, 100);
+			// rim in the border colour, disc in the background colour
+			svg_str+="<circle cx=\"50\" cy=\"50\" r=\"50\" fill=\"%s\"/>\n".printf(this.color_border);
+			svg_str+="<circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"%s\"/>\n".printf(this.color_background);
+			// the discharged part of the ring has its own selectable colour (white by default)
+			svg_str+="<circle cx=\"50\" cy=\"50\" r=\"42\" fill=\"none\" stroke=\"%s\" stroke-width=\"12\"/>\n".printf(this.color_ring_empty);
+			// the charged part: starts at the top and runs clockwise (ring length is 264)
+			if (cp >= 100) {
+				svg_str+="<circle cx=\"50\" cy=\"50\" r=\"42\" fill=\"none\" stroke=\"%s\" stroke-width=\"12\"/>\n".printf(frect_color);
+			} else if (cp > 0) {
+				svg_str+="<circle cx=\"50\" cy=\"50\" r=\"42\" fill=\"none\" stroke=\"%s\" stroke-width=\"12\" stroke-dasharray=\"%i 300\" transform=\"rotate(-90 50 50)\"/>\n".printf(frect_color,cp*264/100);
+			}
+			// the numbers, smaller when there are three of them
+			int fsize = (cp >= 100) ? 36 : 48;
+			svg_str+="<text x=\"50\" y=\"%i\" text-anchor=\"middle\" font-family=\"sans-serif\" font-weight=\"bold\" font-size=\"%i\" fill=\"%s\">%d</text>\n".printf(50+fsize*36/100,fsize,this.color_text,cp);
 		} else {
 			/* Battery fills the whole 100x100 icon top to bottom, so it
 			 * uses the full height of the JWM tray. Body outline is 4 px
