@@ -1,0 +1,137 @@
+#!/bin/sh
+# vattery-critical: warn that the battery is critically low, then suspend.
+# Usage: vattery-critical [seconds]
+# Shows "Battery is Critical low." and "Suspending in N seconds" with a
+# timeout bar that counts down, then runs:
+#   sync && echo mem > /sys/power/state
+# If the user clicks "Suspend now", suspending starts at once. If the user
+# clicks "Dismiss" (yad only), suspending is cancelled.
+# Styled for yad built with GTK2 (no --css); falls back to plain yad if styling fails.
+TIMEOUT="${1:-15}"
+MS=$((TIMEOUT * 1000))
+SOUND=/usr/share/audio/error.wav
+
+play_alert() {
+  if command -v aplay >/dev/null 2>&1; then
+    PLAYER="aplay -q"
+  elif command -v paplay >/dev/null 2>&1; then
+    PLAYER="paplay"
+  else
+    return
+  fi
+  for i in 1 2 3; do
+    $PLAYER "$SOUND" >/dev/null 2>&1
+  done
+}
+
+# Escape characters that would break Pango markup
+escape_markup() {
+  printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+}
+
+suspend() {
+  sync && echo mem > /sys/power/state || echo "vattery-critical: suspend failed" >&2
+}
+
+show_yad() {
+  MSG="Suspending in ${TIMEOUT} seconds"
+  SAFE=$(escape_markup "$MSG")
+  NL='
+'
+  TEXT="<span font='22' weight='bold' foreground='#f38ba8'>Battery is Critical low.</span>${NL}${NL}<span font='16' foreground='#cdd6f4'>${SAFE}</span>"
+
+  # GTK2 style (colors work if the current GTK theme honors them)
+  GTKRC_OPT=""
+  TMPRC=""
+  if yad --help-all 2>/dev/null | grep -q -- '--gtkrc'; then
+    TMPRC=$(mktemp /tmp/vattery-rc.XXXXXX 2>/dev/null) || TMPRC=""
+    if [ -n "$TMPRC" ]; then
+      cat > "$TMPRC" <<'RC'
+style "alert" {
+  bg[NORMAL] = "#1e1e2e"
+  fg[NORMAL] = "#cdd6f4"
+}
+style "alertbtn" {
+  bg[NORMAL] = "#f38ba8"
+  bg[PRELIGHT] = "#fab3c6"
+  bg[ACTIVE] = "#e06c8a"
+  fg[NORMAL] = "#1e1e2e"
+  fg[PRELIGHT] = "#1e1e2e"
+  fg[ACTIVE] = "#1e1e2e"
+}
+style "alertbar" {
+  bg[NORMAL] = "#313244"
+  bg[SELECTED] = "#f38ba8"
+}
+widget_class "*" style "alert"
+widget_class "*GtkButton*" style "alertbtn"
+widget_class "*GtkProgressBar*" style "alertbar"
+RC
+      GTKRC_OPT="--gtkrc=$TMPRC"
+    fi
+  fi
+
+  # shellcheck disable=SC2086
+  yad $GTKRC_OPT --undecorated --on-top --skip-taskbar --fixed --center \
+    --width=500 --borders=28 \
+    --image=dialog-warning --image-on-top \
+    --text-align=center \
+    --text="$TEXT" \
+    --button="Suspend now!gtk-ok:1" --button="Dismiss!gtk-close:0" --buttons-layout=center \
+    --timeout="$TIMEOUT" --timeout-indicator=bottom
+  rc=$?
+
+  [ -n "$TMPRC" ] && rm -f "$TMPRC"
+
+  # 1 = Suspend now, 70 = timeout, 0 = Dismiss, 252 = closed/Esc.
+  # Anything else means styling failed: show the plain dialog instead.
+  case $rc in
+    0|1|70|252) return "$rc" ;;
+  esac
+  yad --center --title="vattery" --image=dialog-warning \
+    --text="Battery is Critical low.
+Suspending in ${TIMEOUT} seconds" \
+    --button="Suspend now!gtk-ok:1" --button="Dismiss!gtk-close:0" \
+    --timeout="$TIMEOUT" --timeout-indicator=bottom
+  return $?
+}
+
+play_alert &
+
+if command -v yad >/dev/null 2>&1; then
+  show_yad
+  rc=$?
+  case $rc in
+    1|70) suspend ;;
+  esac
+  exit 0
+fi
+
+# Fallbacks: no way to tell a dismiss from a timeout, so measure how
+# long the dialog stayed up. Only suspend if it ran the full timeout.
+MSG="Battery is Critical low.
+Suspending in ${TIMEOUT} seconds"
+if command -v gxmessage >/dev/null 2>&1; then
+  START=$(date +%s)
+  gxmessage -center -timeout "$TIMEOUT" -title "vattery" "$MSG"
+  ELAPSED=$(( $(date +%s) - START ))
+  [ "$ELAPSED" -ge "$TIMEOUT" ] && suspend
+elif command -v Xdialog >/dev/null 2>&1; then
+  START=$(date +%s)
+  Xdialog --timeout "$TIMEOUT" --title "vattery" --msgbox "$MSG" 0 0
+  ELAPSED=$(( $(date +%s) - START ))
+  [ "$ELAPSED" -ge "$TIMEOUT" ] && suspend
+elif command -v notify-send >/dev/null 2>&1; then
+  notify-send -t "$MS" "vattery" "$MSG"
+  sleep "$TIMEOUT"
+  suspend
+elif command -v xmessage >/dev/null 2>&1; then
+  START=$(date +%s)
+  xmessage -center -timeout "$TIMEOUT" "$MSG"
+  ELAPSED=$(( $(date +%s) - START ))
+  [ "$ELAPSED" -ge "$TIMEOUT" ] && suspend
+else
+  echo "vattery: $MSG" >&2
+  sleep "$TIMEOUT"
+  suspend
+fi

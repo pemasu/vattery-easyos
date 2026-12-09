@@ -1,0 +1,103 @@
+#!/bin/sh
+# vattery-warning: play error sound 3 times, then show a low-battery message.
+# Usage: vattery-warning "message" [seconds]
+# Styled for yad built with GTK2 (no --css); falls back to plain yad if styling fails.
+MSG="${1:-Plug in your charger}"
+TIMEOUT="${2:-5}"
+MSG_FONT_SIZE="16"
+MS=$((TIMEOUT * 1000))
+SOUND=/usr/share/audio/error.wav
+
+play_alert() {
+  if command -v aplay >/dev/null 2>&1; then
+    PLAYER="aplay -q"
+  elif command -v paplay >/dev/null 2>&1; then
+    PLAYER="paplay"
+  else
+    return
+  fi
+  for i in 1 2 3; do
+    $PLAYER "$SOUND" >/dev/null 2>&1
+  done
+}
+
+# Escape characters that would break Pango markup
+escape_markup() {
+  printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
+}
+
+show_yad() {
+  SAFE=$(escape_markup "$MSG")
+  NL='
+'
+  TEXT="<span font='22' weight='bold' foreground='#f38ba8'>Battery is low</span>${NL}${NL}<span font='${MSG_FONT_SIZE}' foreground='#cdd6f4'>${SAFE}</span>"
+
+  # GTK2 style (colors work if the current GTK theme honors them)
+  GTKRC_OPT=""
+  TMPRC=""
+  if yad --help-all 2>/dev/null | grep -q -- '--gtkrc'; then
+    TMPRC=$(mktemp /tmp/vattery-rc.XXXXXX 2>/dev/null) || TMPRC=""
+    if [ -n "$TMPRC" ]; then
+      cat > "$TMPRC" <<'RC'
+style "alert" {
+  bg[NORMAL] = "#1e1e2e"
+  fg[NORMAL] = "#cdd6f4"
+}
+style "alertbtn" {
+  bg[NORMAL] = "#f38ba8"
+  bg[PRELIGHT] = "#fab3c6"
+  bg[ACTIVE] = "#e06c8a"
+  fg[NORMAL] = "#1e1e2e"
+  fg[PRELIGHT] = "#1e1e2e"
+  fg[ACTIVE] = "#1e1e2e"
+}
+style "alertbar" {
+  bg[NORMAL] = "#313244"
+  bg[SELECTED] = "#f38ba8"
+}
+widget_class "*" style "alert"
+widget_class "*GtkButton*" style "alertbtn"
+widget_class "*GtkProgressBar*" style "alertbar"
+RC
+      GTKRC_OPT="--gtkrc=$TMPRC"
+    fi
+  fi
+
+  # shellcheck disable=SC2086
+  yad $GTKRC_OPT --undecorated --on-top --skip-taskbar --fixed --center \
+    --width=500 --borders=28 \
+    --image=dialog-warning --image-on-top \
+    --text-align=center \
+    --text="$TEXT" \
+    --button="Dismiss!gtk-close:0" --buttons-layout=center \
+    --timeout="$TIMEOUT" --timeout-indicator=bottom
+  rc=$?
+
+  [ -n "$TMPRC" ] && rm -f "$TMPRC"
+
+  # 0 = button, 70 = timeout, 252 = closed/Esc: all normal.
+  # Anything else means styling failed: show the plain dialog instead.
+  case $rc in
+    0|70|252) return 0 ;;
+  esac
+  yad --center --title="vattery" --image=dialog-warning --text="$MSG" \
+    --button=OK --timeout="$TIMEOUT" --timeout-indicator=bottom
+  return 0
+}
+
+play_alert &
+
+if command -v yad >/dev/null 2>&1; then
+  show_yad
+  exit 0
+elif command -v gxmessage >/dev/null 2>&1; then
+  exec gxmessage -center -timeout "$TIMEOUT" -title "vattery" "$MSG"
+elif command -v Xdialog >/dev/null 2>&1; then
+  exec Xdialog --timeout "$TIMEOUT" --title "vattery" --msgbox "$MSG" 0 0
+elif command -v notify-send >/dev/null 2>&1; then
+  exec notify-send -t "$MS" "vattery" "$MSG"
+elif command -v xmessage >/dev/null 2>&1; then
+  exec xmessage -center -timeout "$TIMEOUT" "$MSG"
+else
+  echo "vattery: $MSG" >&2
+fi
