@@ -2,25 +2,23 @@
 # Build the EasyOS edition of vattery from the Vala sources.
 # Original vattery: Jezra J Lickter, (c) 2011; GNU GPL v3 or later.
 # EasyOS edition: Petri Makinen.
-# Updated 2026-11-30: remove the previous binary before building and strip the result.
+# Updated 2026-11-27: retain generated C in compiled-C-files/.
+# Updated 2026-11-27: clean compiled-C-files/ before every build.
 # Usage: sh build-vala.sh
-# Output: ./vattery (created only after a successful compile and strip).
+# Output: ./vattery (replaced only after a successful build).
 # Generated C and config.h are retained in compiled-C-files/.
 # Always edit vala/; retained C files are not build inputs.
-
+# Optional version override: VERSION='0.8.0-easyos' sh build-vala.sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$ROOT"
-
-# Remove any previous binary at the start of each build.
-rm -f "$ROOT/vattery"
 
 case "${1:-}" in
   ''|build) ;;
   *) echo "Usage: sh build-vala.sh [build]" >&2; exit 1 ;;
 esac
 
-for tool in valac gcc pkg-config mktemp strip; do
+for tool in valac gcc pkg-config mktemp; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "Missing required tool: $tool" >&2
     echo "Use the EasyOS devx environment and ensure Vala is installed." >&2
@@ -39,7 +37,7 @@ for source in main.vala configuration.vala configurationGUI.vala battery.vala co
   fi
 done
 
-VERSION=${VERSION:-0.7.9-easyos}
+VERSION=${VERSION:-0.8.0-easyos}
 # Quote the version safely for the generated C header.
 C_VERSION=$(printf '%s' "$VERSION" | sed 's/\\/\\\\/g; s/"/\\"/g')
 BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/vattery.XXXXXX")
@@ -81,11 +79,10 @@ valac --save-temps --cc=gcc --pkg gtk+-2.0 --pkg config --vapidir="$ROOT/vala" \
   "$ROOT/vala/main.vala" "$ROOT/vala/configuration.vala" \
   "$ROOT/vala/configurationGUI.vala" "$ROOT/vala/battery.vala" \
   "$ROOT/vala/conservation.vala"
-# Strip the temporary binary before publishing it; only install after both steps succeed.
-strip "$BUILD_DIR/vattery" --strip-all
+# Only replace the binary after a successful compilation.
 cp "$BUILD_DIR/vattery" "$ROOT/vattery"
 chmod 755 "$ROOT/vattery"
-echo "Built and stripped ./vattery. Generated C and config.h retained in compiled-C-files/."
+echo "Built ./vattery. Generated C and config.h retained in compiled-C-files/."
 echo "No installation was made; edit vala/ for future changes."
 echo "Quit the running vattery before testing: ./vattery"
 echo "GTK2 deprecation warnings are expected; check for successful completion."
