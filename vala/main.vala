@@ -72,7 +72,7 @@ public class main_controller {
 		//set default percents and commands
 		percent_warning = "15";
 		percent_critical = "5";
-		command_warning = "vattery-warning \""+_("battery is very low")+"\"";
+		command_warning = "vattery-warning ";
 		command_critical = "vattery-critical";
 		//determine the path of the config file
 		string config_file_path = Path.build_filename( Environment.get_user_config_dir(),name,"config" );
