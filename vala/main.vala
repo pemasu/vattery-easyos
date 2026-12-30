@@ -188,7 +188,7 @@ public class main_controller {
 			try {
 				this.config.save_config();
 			} catch(ConfigError err) {
-				stderr.printf(err.message);
+				stderr.printf("%s\n", err.message);
 			}
 		}
 	 
@@ -237,7 +237,7 @@ public class main_controller {
 				this.config.set_key_value("colors","ring_empty",this.color_ring_empty);
 				this.icon_circle = circle;
 				this.config.set_key_value("mode","icon",circle ? "circle" : "battery");
-				try { this.config.save_config(); } catch(ConfigError err) { stderr.printf(err.message); }
+				try { this.config.save_config(); } catch(ConfigError err) { stderr.printf("%s\n", err.message); }
 				this.update_status_icon();
 			});
 			preferences.set_lightning(this.color_lightning, this.lightning_enabled);
@@ -246,7 +246,7 @@ public class main_controller {
 				this.config.set_key_value("colors","lightning",this.color_lightning);
 				this.lightning_enabled = on;
 				this.config.set_key_value("mode","lightning",on.to_string());
-				try { this.config.save_config(); } catch(ConfigError err) { stderr.printf(err.message); }
+				try { this.config.save_config(); } catch(ConfigError err) { stderr.printf("%s\n", err.message); }
 				this.update_status_icon();
 			});
 			//connect the preferences signals
@@ -293,7 +293,7 @@ public class main_controller {
 		try {
 			this.config.save_config();
 		} catch(ConfigError err) {
-			stderr.printf(err.message);
+			stderr.printf("%s\n", err.message);
 		}
 		//update the icon
 		this.update_status_icon();
@@ -460,12 +460,10 @@ public class main_controller {
 		}
 		this.last_tooltip = str;
 		this.si.set_tooltip_text(str);
-		stdout.printf("vattery: tray: %s\n", str.replace("\n", " | "));
-		stdout.flush();
 	}
 	
 	private void die(string str) {
-		stdout.printf("%s v%s: %s\n",this.app_name,this.app_version,str);
+		stderr.printf("%s v%s: %s\n",this.app_name,this.app_version,str);
 		Gtk.main_quit();
 	}
 	
@@ -499,8 +497,6 @@ public class main_controller {
 				//record the values
 				this.bat_percent = bat_percent;
 				this.ac_state = ac_state;
-				stdout.printf("vattery: %d%% %s\n", bat_percent, ac_state);
-				stdout.flush();
 				this.check_triggers();
 				this.update_status_icon();
 			}
@@ -545,8 +541,6 @@ public class main_controller {
 		if (command == "") {
 			return;
 		}
-		stdout.printf("vattery: running: %s\n", command);
-		stdout.flush();
 		try {
 			string[] argv = { "/bin/sh", "-c", command };
 			Process.spawn_async(null, argv, null, SpawnFlags.SEARCH_PATH, null, null);

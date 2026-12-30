@@ -1,8 +1,15 @@
-Modified by Petri Makinen, 2026 (EasyOS editions v1-v10).
+Modified by Petri Makinen, 2026 (EasyOS editions v1-v11).
 This file is the prominent notice of changes required by GPL v3 section 5(a).
 The original vattery 0.7.5 is (c) 2011 Jezra Lickter; see AUTHORS.
 All modifications are released under the same licence: GNU GPL v3 or later
 (see COPYING)
+
+0.8.1-easyos v11 (2026-12-30)
+* Version bumped to 0.8.1-easyos (build-vala.sh).
+* Silenced repetitive battery status output: the tray/status lines
+  no longer print to stdout, so terminal and /tmp/xerrs.log stay
+  quiet. Real errors still go to stderr. Tooltip and circular
+  battery icon unchanged. Tested on EasyOS 2026-12-30.
 
 0.8.0-easyos v10
 * New circular tray icon ("Circle with numbers"): a ring shows the

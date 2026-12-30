@@ -8,7 +8,7 @@
 # Output: ./vattery (replaced only after a successful build).
 # Generated C and config.h are retained in compiled-C-files/.
 # Always edit vala/; retained C files are not build inputs.
-# Optional version override: VERSION='0.8.0-easyos' sh build-vala.sh
+# Optional version override: VERSION='0.8.1-easyos' sh build-vala.sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$ROOT"
@@ -37,7 +37,7 @@ for source in main.vala configuration.vala configurationGUI.vala battery.vala co
   fi
 done
 
-VERSION=${VERSION:-0.8.0-easyos}
+VERSION=${VERSION:-0.8.1-easyos}
 # Quote the version safely for the generated C header.
 C_VERSION=$(printf '%s' "$VERSION" | sed 's/\\/\\\\/g; s/"/\\"/g')
 BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/vattery.XXXXXX")

@@ -97,7 +97,9 @@ public class Conservation : Object {
 		case "limit0": ok = write(path, on ? "80" : "0"); break;
 		default: ok = false; break;
 		}
-		stdout.printf("vattery: conservation %s %s (%s)\n", on ? "on" : "off", ok ? "ok" : "FAILED", path);
+		if (!ok) {
+			stderr.printf("vattery: conservation %s FAILED (%s)\n", on ? "on" : "off", path);
+		}
 		return ok && status() == (on ? 1 : 0);
 	}
 }

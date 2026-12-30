@@ -55,19 +55,19 @@ public class Battery {
 		try {
 			this.bat_curr_regex_proc = new Regex(".*remaining.*:[ \t\n\r\f]*([0-9]*).*",GLib.RegexCompileFlags.CASELESS,RegexMatchFlags.NEWLINE_ANY);
 		}catch(GLib.RegexError error) {
-			stdout.printf(error.message);
+			stderr.printf("%s\n", error.message);
 		}
 		//create a regex to retrieve the last full capacity of the battery
 		try {
 			this.bat_tot_regex_proc = new Regex(".*last full capacity:[ \t\n\r\f]*([0-9]*).*",GLib.RegexCompileFlags.CASELESS,RegexMatchFlags.NEWLINE_ANY);
 		} catch(GLib.RegexError error) {
-			stdout.printf(error.message);
+			stderr.printf("%s\n", error.message);
 		}
 		//create a regex to detect the "charging" status
 		try {
 			this.ac_regex = new Regex(".*charging.*:[ \t\n\r\f]*([a-z]*).*");
 		} catch(GLib.RegexError error) {
-			stdout.printf(error.message);
+			stderr.printf("%s\n", error.message);
 		}
     //check the files and see what sort of data type we should use
 		check_data_type();
@@ -96,19 +96,13 @@ public class Battery {
 	}
 	
 	public void check_data_type() {
-		string t;
 		//can we use the sys?
 		if (get_sys_status() ) {
 			data_type = BatteryDataType.SYS;
-			t="SYS";
 		} else if ( get_proc_status() ) {
 			data_type = BatteryDataType.PROC;
-			t="PROC";
-		} else {
-			//bummer. unknown batterydatatype
-			t="None";
 		}
-		stdout.printf("using data type: %s\n", t);
+		//else: unknown battery data type, tooltip says no batteries found
 	}
 
 	private bool get_proc_status() {
@@ -129,7 +123,6 @@ public class Battery {
 		//open the battery root for reading
 		bool tloop = true;
 		try {
-			//stdout.printf("reading %s\n", DIR_PROC);
 			//VATTERY_PROC_BATTERY_DIR may point elsewhere (for testing)
 			string proc_root = Environment.get_variable("VATTERY_PROC_BATTERY_DIR") ?? DIR_PROC;
 			GLib.Dir dir = GLib.Dir.open(proc_root,0);
@@ -185,7 +178,7 @@ public class Battery {
 				}
 			}	 
 		}catch(Error e){
-			stderr.printf( e.message );
+			stderr.printf("%s\n", e.message);
 		}
 
 		//did we find any data?
@@ -199,7 +192,6 @@ public class Battery {
 		}else{
 			this.bat_percent = 0;
 			this.ac_state = "NONE";
-			stdout.printf("No battery info found in %s\n", DIR_PROC);
 			return false;
 		}
 		return true;
@@ -418,7 +410,6 @@ public class Battery {
 		if (count == 0) {
 			this.bat_percent = 0;
 			this.ac_state = "NONE";
-			stdout.printf("No battery info found in %s\n", root);
 			return false;
 		}
 

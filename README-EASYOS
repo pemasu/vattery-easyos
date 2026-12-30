@@ -23,8 +23,8 @@ Install
 1. Compiling needs gcc. On EasyOS 7, click the "devx" container icon on the
    desktop (or load the devx SFS), then in a terminal:
 
-     tar xzf vattery-0.7.5-easyos.tar.gz
-     cd vattery-0.7.5-easyos
+     tar xzf vattery-easyos-0.8.1.tar.gz
+     cd vattery-easyos-0.8.1
      ./build-vala.sh
 
      If it says GTK2 development files are missing: apt install libgtk2.0-dev
@@ -85,8 +85,8 @@ What changed from 0.7.5
   "echo mem > /sys/power/state" (suspend), pipes and && work.
 * After you press OK in Preferences, vattery checks the new alert levels
   straight away instead of waiting for the battery level to change.
-* Every command vattery runs is printed, e.g. "vattery: running: ...".
-  Start vattery from a terminal to see them.
+* Repetitive battery status output is silenced (0.8.1): no tray/status
+  lines in the terminal or /tmp/xerrs.log; real errors still go to stderr.
 * Hovering over the tray icon now shows the remaining time, e.g.
   63 % - 6 hours 5 mins remaining time     (on battery)
   80 % - 30 mins until full                (charging)
@@ -95,8 +95,6 @@ What changed from 0.7.5
   /sys/class/power_supply), smoothed so it doesn't jump around. Just after
   plugging in or unplugging, give it a few seconds to settle. If the battery
   doesn't report its power draw, only the percentage is shown.
-* The tray text is also printed in the terminal ("vattery: tray: ...")
-  whenever it changes.
 * Conservation Mode (v6)
   Preferences has a Conservation Mode section. If your laptop's driver
   supports it, it shows whether it is ON or OFF and has Turn on / Turn off

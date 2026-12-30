@@ -44,7 +44,7 @@ public class Configuration
 		try {
 			this.read_config();
 		} catch(ConfigError error) {
-			stdout.printf("%s\n",error.message);
+			stderr.printf("%s\n",error.message);
 		}
 	}
 	~Configuration() {
@@ -58,7 +58,6 @@ public class Configuration
 	string config_text = keyfile.to_data();
 		//create a string to represent the entire config file
 		try {
-			//stdout.printf("write %s\nto%s\n",config_text,config_file);
 			FileUtils.set_contents(this.config_file,config_text);
 			config_changed=false;
 		} catch(FileError err) {
